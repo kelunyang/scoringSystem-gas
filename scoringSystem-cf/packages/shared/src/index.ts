@@ -54,6 +54,7 @@ export * from './utils/password';
 export * from './utils/code-generator';
 export * from './utils/secure-compare';
 export * from './utils/ranking';
+export * from './utils/local-link';
 
 // Export theme configuration
 export * from './theme';

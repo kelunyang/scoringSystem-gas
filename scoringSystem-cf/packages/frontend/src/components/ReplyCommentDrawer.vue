@@ -45,6 +45,7 @@
         <MdEditorWrapper
           v-model="content"
           placeholder="輸入您的回覆..."
+          @local-links-change="onLocalLinksChange"
         />
       </div>
 
@@ -68,6 +69,7 @@ import { ElMessage } from 'element-plus'
 import DrawerAlertZone from './common/DrawerAlertZone.vue'
 import MdEditorWrapper from './MdEditorWrapper.vue'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { rpcClient } from '@/utils/rpc-client'
 import { apiErrorMessage, errorOf } from '@/utils/api-types'
 import { useDrawerBreadcrumb } from '@/composables/useDrawerBreadcrumb'
@@ -99,13 +101,16 @@ const emit = defineEmits<{
 // DrawerAlerts composable
 const { warning, clearAlerts } = useDrawerAlerts()
 
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住送出
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
+
 // Refs
 const content = ref('')
 const submitting = ref(false)
 
 // Computed
 const canSubmit = computed(() => {
-  return content.value.trim().length > 0 && !submitting.value
+  return content.value.trim().length > 0 && !submitting.value && !hasLocalLinks.value
 })
 
 // Watch - visible

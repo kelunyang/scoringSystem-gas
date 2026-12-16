@@ -51,3 +51,21 @@ describe('MdEditorWrapper 插入連結', () => {
     wrapper.unmount()
   })
 })
+
+describe('MdEditorWrapper 本機連結檢查', () => {
+  it('掛載時就檢查一次，改掉之後送出空陣列', async () => {
+    const { wrapper } = await mountEditor('[報告](C:\\Users\\me\\a.docx)')
+    expect(wrapper.emitted('local-links-change')?.[0]).toEqual([['C:\\Users\\me\\a.docx']])
+
+    await wrapper.setProps({ modelValue: '[報告](https://drive.google.com/x)' })
+    expect(wrapper.emitted('local-links-change')?.at(-1)).toEqual([[]])
+    wrapper.unmount()
+  })
+
+  it('打字過程中清單沒變就不重複送', async () => {
+    const { wrapper } = await mountEditor('C:\\a.txt')
+    await wrapper.setProps({ modelValue: 'C:\\a.txt 再多打幾個字' })
+    expect(wrapper.emitted('local-links-change')).toHaveLength(1)
+    wrapper.unmount()
+  })
+})

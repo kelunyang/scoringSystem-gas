@@ -32,7 +32,11 @@
 
         <div class="form-group">
           <label>專案描述 *</label>
-          <MarkdownEditor v-model="editForm.description" placeholder="請輸入專案描述（支援Markdown格式）" />
+          <MarkdownEditor
+            v-model="editForm.description"
+            placeholder="請輸入專案描述（支援Markdown格式）"
+            @local-links-change="onLocalLinksChange"
+          />
         </div>
       </div>
 
@@ -202,7 +206,7 @@
         <el-button
           type="primary"
           :loading="updating"
-          :disabled="!editForm.projectName.trim() || !editForm.description.trim()"
+          :disabled="!editForm.projectName.trim() || !editForm.description.trim() || hasLocalLinks"
           @click="handleSave"
         >
           <i :class="editForm.projectId ? 'fas fa-save' : 'fas fa-plus'"></i>
@@ -224,6 +228,7 @@ import { ElMessage } from 'element-plus'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import DrawerAlertZone from '@/components/common/DrawerAlertZone.vue'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { useDrawerBreadcrumb } from '@/composables/useDrawerBreadcrumb'
 import { rpcClient } from '@/utils/rpc-client'
 
@@ -232,6 +237,7 @@ const { currentPageName, currentPageIcon } = useDrawerBreadcrumb()
 
 // ===== Drawer Alerts =====
 const { addAlert, removeAlert, clearAlerts } = useDrawerAlerts()
+
 
 export interface ProjectForm {
   projectId: string | null
@@ -270,6 +276,9 @@ const props = withDefaults(defineProps<Props>(), {
   }),
   updating: false
 })
+
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住儲存
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -438,6 +447,7 @@ function handleClose(): void {
  * Handle save (validate and emit)
  */
 function handleSave(): void {
+  if (hasLocalLinks.value) return
   // Validate weight sum if both weights are set
   if (
     editForm.value.studentRankingWeight !== null &&

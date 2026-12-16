@@ -34,7 +34,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onBeforeUnmount } from 'vue'
+import { findLocalLinks } from '@repo/shared'
 import { MdEditor, NormalToolbar, config, type ToolbarNames, type Footers, type CustomIcon, type ExposeParam } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 
@@ -80,6 +81,13 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
   'mention-trigger': [payload: { query: string; cursorPosition: number; screenPosition?: { x: number; y: number } }]
   'mention-close': []
+  /**
+   * 內容裡「只有自己電腦打得開」的連結清單變動時送出（空陣列＝沒問題）。
+   * 掛載時會先送一次，卸載時送空陣列。
+   * 使用本編輯器的 drawer 請用 useLocalLinkGuard() 接這個事件，
+   * 它會顯示警告並給出 hasLocalLinks 讓你關掉送出按鈕；不接就不會擋。
+   */
+  'local-links-change': [links: string[]]
 }>()
 
 // State
@@ -92,6 +100,20 @@ const mentionRange = ref<{ atPos: number; caret: number } | null>(null)
 
 // Get the underlying CodeMirror EditorView (md-editor-v3 v6 is CodeMirror 6 based)
 const getView = () => mdEditorRef.value?.getEditorView()
+
+// 本機連結檢查：用 watch content 而不是 onChange，外部重設內容（例如 drawer 清空、載入舊公告）也會檢查到
+let lastLocalLinksKey: string | null = null
+watch(content, (text) => {
+  const links = findLocalLinks(text)
+  const key = links.join('\n')
+  if (key === lastLocalLinksKey) return
+  lastLocalLinksKey = key
+  emit('local-links-change', links)
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  if (lastLocalLinksKey) emit('local-links-change', [])
+})
 
 // Watch for external changes
 watch(() => props.modelValue, (newVal) => {

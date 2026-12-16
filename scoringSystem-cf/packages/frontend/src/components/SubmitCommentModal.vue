@@ -38,6 +38,7 @@
             :enable-mention="true"
             @mention-trigger="handleMentionTrigger"
             @mention-close="hideMentionDropdown"
+            @local-links-change="onLocalLinksChange"
             @keydown="handleKeydown"
           />
 
@@ -239,6 +240,7 @@ import StageDescriptionDrawer from './shared/StageDescriptionDrawer.vue'
 import EmptyState from './shared/EmptyState.vue'
 import MdEditorWrapper from './MdEditorWrapper.vue'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { rpcClient } from '@/utils/rpc-client'
 import { apiErrorMessage, errorOf } from '@/utils/api-types'
 import type { ApiData } from '@/utils/api-types'
@@ -338,6 +340,9 @@ const emit = defineEmits<{
 // DrawerAlerts composable
 const { warning, addAlert, removeAlert, clearAlerts } = useDrawerAlerts()
 
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住送出
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
+
 // Debounce variables for mention validation alert
 let mentionAlertId: string | null = null
 let mentionDebounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -411,7 +416,7 @@ const localVisible = computed({
 
 // Computed - canSubmit
 const canSubmit = computed(() => {
-  return content.value.trim().length > 0 && !submitting.value
+  return content.value.trim().length > 0 && !submitting.value && !hasLocalLinks.value
 })
 
 // Computed - canShowPreview

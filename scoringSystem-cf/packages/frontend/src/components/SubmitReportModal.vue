@@ -83,6 +83,7 @@
         <MdEditorWrapper
           v-model="content"
           :placeholder="placeholder"
+          @local-links-change="onLocalLinksChange"
         />
       </div>
 
@@ -293,6 +294,7 @@ import MdPreviewWrapper from './MdPreviewWrapper.vue'
 import { usePointCalculation } from '@/composables/usePointCalculation'
 import { useAvatar } from '@/composables/useAvatar'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { useDrawerBreadcrumb } from '@/composables/useDrawerBreadcrumb'
 import { useSudoStore } from '@/stores/sudo'
 
@@ -398,6 +400,9 @@ const {
   clearAlerts
 } = useDrawerAlerts()
 
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住送出
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
+
 // Sudo Mode
 const sudoStore = useSudoStore()
 
@@ -429,6 +434,7 @@ const canSubmit = computed<boolean>(() => {
     && totalPercentage.value === 100
     && !submitting.value
     && confirmationText.value === 'SUBMIT'
+    && !hasLocalLinks.value
 })
 
 const totalPercentage = computed<number>(() => {

@@ -89,6 +89,7 @@
           <MarkdownEditor
             v-model="form.content"
             placeholder="請輸入公告內容..."
+            @local-links-change="onLocalLinksChange"
           />
         </div>
       </div>
@@ -133,6 +134,7 @@ import DrawerAlertZone from '@/components/common/DrawerAlertZone.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import MdPreviewWrapper from '@/components/MdPreviewWrapper.vue'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { useDrawerBreadcrumb } from '@/composables/useDrawerBreadcrumb'
 import {
   useCreateAnnouncement,
@@ -162,6 +164,9 @@ const emit = defineEmits<{
 
 const { currentPageName, currentPageIcon } = useDrawerBreadcrumb()
 const { addAlert, clearAlerts } = useDrawerAlerts()
+
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住儲存
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
 const { mutateAsync: createAnnouncement, isPending: isCreating } = useCreateAnnouncement()
 const { mutateAsync: updateAnnouncement, isPending: isUpdating } = useUpdateAnnouncement()
 
@@ -197,7 +202,8 @@ const isFormValid = computed(() => {
     form.value.content.trim() !== '' &&
     form.value.startTime !== null &&
     form.value.endTime !== null &&
-    form.value.endTime > form.value.startTime
+    form.value.endTime > form.value.startTime &&
+    !hasLocalLinks.value
   )
 })
 

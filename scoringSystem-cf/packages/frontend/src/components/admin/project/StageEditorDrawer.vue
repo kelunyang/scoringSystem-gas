@@ -59,7 +59,11 @@
 
       <div class="form-group">
         <label>階段描述</label>
-        <MarkdownEditor v-model="editForm.description" placeholder="請輸入階段目標說明（支援Markdown格式）" />
+        <MarkdownEditor
+          v-model="editForm.description"
+          placeholder="請輸入階段目標說明（支援Markdown格式）"
+          @local-links-change="onLocalLinksChange"
+        />
       </div>
 
       <div class="form-group">
@@ -90,7 +94,7 @@
       <div class="drawer-actions">
         <el-button
           type="primary"
-          :disabled="savingStageDetails"
+          :disabled="savingStageDetails || hasLocalLinks"
           :loading="savingStageDetails"
           @click="handleSave"
         >
@@ -111,6 +115,7 @@ import type { Ref, ComputedRef, WritableComputedRef } from 'vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import DrawerAlertZone from '@/components/common/DrawerAlertZone.vue'
 import { useDrawerAlerts } from '@/composables/useDrawerAlerts'
+import { useLocalLinkGuard } from '@/composables/useLocalLinkGuard'
 import { useDrawerBreadcrumb } from '@/composables/useDrawerBreadcrumb'
 import { getStageStatusText, type StageStatus } from '@/utils/stageStatus'
 
@@ -119,6 +124,7 @@ const { currentPageName, currentPageIcon } = useDrawerBreadcrumb()
 
 // ===== Drawer Alerts =====
 const { addAlert, clearAlerts } = useDrawerAlerts()
+
 
 export interface StageForm {
   stageId: string | null
@@ -169,6 +175,9 @@ const props = withDefaults(defineProps<Props>(), {
   isVotingLocked: false,
   stageFormError: null
 })
+
+// 內容有本機連結（C:\...、localhost 等）時顯示警告並擋住儲存
+const { hasLocalLinks, onLocalLinksChange } = useLocalLinkGuard(() => props.visible)
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -231,6 +240,7 @@ function handleClose(): void {
 }
 
 function handleSave(): void {
+  if (hasLocalLinks.value) return
   emit('save', editForm.value)
 }
 

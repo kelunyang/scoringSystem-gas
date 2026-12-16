@@ -4,6 +4,7 @@
     :placeholder="placeholder"
     :preview="false"
     @update:model-value="handleUpdate"
+    @local-links-change="emit('local-links-change', $event)"
   />
 </template>
 
@@ -31,6 +32,8 @@ const props = withDefaults(defineProps<Props>(), {
 // Emits
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  /** 轉送 MdEditorWrapper 的本機連結檢查結果，見 useLocalLinkGuard() */
+  'local-links-change': [links: string[]]
 }>()
 
 // State
