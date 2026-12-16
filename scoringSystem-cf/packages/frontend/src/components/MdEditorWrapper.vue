@@ -1,5 +1,9 @@
 <template>
-  <div class="md-editor-wrapper" @keydown.esc.capture="handleEscKey">
+  <div
+    class="md-editor-wrapper"
+    @keydown.esc.capture="handleEscKey"
+    @keydown.capture="handleLinkShortcut"
+  >
     <MdEditor
       ref="mdEditorRef"
       v-model="content"
@@ -14,13 +18,24 @@
       :style="editorStyle"
       :custom-icon="customIcon"
       @on-change="handleChange"
-    />
+    >
+      <!--
+        取代內建 link 按鈕：內建版只插入空的 []()，看不出哪格填什麼。
+        注意：#defToolbars 裡不能放 HTML 註解，套件會把註解也算成一個按鈕，
+        toolbars 裡的 0 就會指到註解，按鈕直接消失。
+      -->
+      <template #defToolbars>
+        <NormalToolbar title="插入連結" @click="insertLinkTemplate">
+          <i class="fas fa-link"></i>
+        </NormalToolbar>
+      </template>
+    </MdEditor>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { MdEditor, config, type ToolbarNames, type Footers, type CustomIcon, type ExposeParam } from 'md-editor-v3'
+import { MdEditor, NormalToolbar, config, type ToolbarNames, type Footers, type CustomIcon, type ExposeParam } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 
 // 停用 linkShortener 擴充功能，避免長網址被折疊顯示為 "..."
@@ -40,7 +55,6 @@ const customIcon: CustomIcon = {
   'unordered-list': { component: '<i class="fas fa-list-ul"></i>' },
   'ordered-list': { component: '<i class="fas fa-list-ol"></i>' },
   task: { component: '<i class="fas fa-tasks"></i>' },
-  link: { component: '<i class="fas fa-link"></i>' },
   preview: { component: '<i class="fas fa-eye"></i>' }
 }
 
@@ -101,7 +115,7 @@ const toolbarConfig = computed<ToolbarNames[]>(() => [
   'orderedList',
   'task',
   '-',
-  'link',
+  0, // defToolbars 第 0 個：自訂的插入連結按鈕
   '-',
   'preview'
 ])
@@ -171,6 +185,53 @@ const detectMention = () => {
     cursorPosition: atPos,
     screenPosition
   })
+}
+
+// 插入連結時給的提示文字。學生直接看得懂要把哪一段換掉。
+const LINK_TEXT_HINT = '連結文字'
+const LINK_URL_HINT = '連結網址'
+
+/**
+ * 在游標處插入 [連結文字](連結網址)，並選取下一個要填的部分。
+ * - 沒選字：插入兩段提示，選取「連結文字」，直接打字就會取代它
+ * - 有選字：選取的字當連結文字，選取「連結網址」
+ * @returns void
+ * @example insertLinkTemplate()
+ */
+const insertLinkTemplate = () => {
+  const view = getView()
+  if (!view) return
+
+  const { from, to } = view.state.selection.main
+  const selected = view.state.sliceDoc(from, to)
+  // 選取範圍跨行時不拿來當連結文字，避免產生壞掉的連結語法
+  const text = selected && !selected.includes('\n') ? selected : ''
+  const insert = `[${text || LINK_TEXT_HINT}](${LINK_URL_HINT})`
+
+  const selectStart = text
+    ? from + text.length + 3 // 跳過 "[" + 文字 + "]("
+    : from + 1
+  const selectEnd = text
+    ? selectStart + LINK_URL_HINT.length
+    : selectStart + LINK_TEXT_HINT.length
+
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: selectStart, head: selectEnd }
+  })
+  view.focus()
+  // dispatch 會觸發 onChange -> handleChange 同步 v-model
+}
+
+// Ctrl/Cmd+L：內建快捷鍵也是插入空的 []()，在它之前攔下改用提示版
+const handleLinkShortcut = (e: KeyboardEvent) => {
+  if (e.isComposing) return
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+  if (e.key.toLowerCase() !== 'l') return
+
+  e.preventDefault()
+  e.stopPropagation()
+  insertLinkTemplate()
 }
 
 // ESC key handling - 攔截以防止關閉外層 Drawer/Modal
