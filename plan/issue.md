@@ -15,6 +15,49 @@
 
 ## A. 未解決 Issues
 
+### #018 ｜ 作業 markdown：網址後面直接接中文，中文會被吃進連結（2026-12-16）｜ 低
+
+**現象**：作業／評論的 markdown 由 `md-editor-v3` 的 `MdPreview` 顯示
+（`frontend/src/components/MdPreviewWrapper.vue:3`），套件內部的 markdown-it 14.1.0 開了
+`linkify: true`。linkify 會把網址後面緊接的中文、全形括號一起當成網址：
+`https://a.github.io/x.html東亞` → href 變成 `…x.html%E6%9D%B1%E4%BA%9E`，點了 404。
+只有半形空白或全形空白（`　`）會把它切斷。
+另外 markdown-it 會拒絕 `file:///` 連結，`[](file:///C:/…)` 會原樣以文字顯示。
+
+**實例**：`115-1 209學期報告` 4-1 分組 0670bc7d 的 `….html3D`（2026-12-16 已手動改資料修掉）。
+2026-12-16 掃 `115-1 212學期報告` 65 份未撤回作業，畫面上的 91 個連結沒有中文黏住的情況；
+`file:///` 有 4 份（e56f9faf 1-2、2-2、2-1；6a40fe39 2-1），連結指向學生自己的電腦，系統修不了。
+同日掃 209（50 份）：ca2db235 4-2 的 `…?utm_source=chatgpt.com十大職業` 是中文被吃進連結的實例
+（但網址本身是 127.0.0.1，修了也打不開）；dea74a1c 3-1 有 3 個 `file:///` 未成連結。214（57 份）無。
+
+**可能的修法（未決）**：送出前在前端提示「網址後面請空一格」，或對 linkify 設定
+`fuzzyLink` 以外的規則，讓網址遇到 CJK 字元就結束（linkify-it 的 `re.src_pseudo_letter`）。
+
+### #017 ｜ 「報告參與者」頭像：組外的人看到的是整組名單，不是實際參與者（2026-11-03）｜ 中
+
+**實例**（遠端 D1，專案 `115-1 209學期報告`，階段 `1-2： 政府知道你的什麼秘密`）：
+分組 ca2db235 原本交的是 3 人版（張芷涵、吳芯羽、王子瑜），11/1 17:56 吳芯羽撤回，
+18:01 重交成「只有吳芯羽、100%」，18:02 她自己一票就通過（`totalMembers:1`）。
+資料庫裡生效的版本 `sube0eec76d-…` 只有 1 人；但管理員和其他組的學生畫面上看到 3 個頭像。
+
+**根因**：
+- 後端 `backend/src/handlers/projects/list.ts:509-516`：不是本組、也不是 projectviewers
+  裡的 teacher/observer，就把百分比全遮成 0（email 保留）。管理員／專案建立者若沒登記為
+  teacher，也算「組外」（`utils/permissions.ts:400-437` 只看 projectviewers 和 usergroups）。
+- 前端 `frontend/src/components/StageGroupSubmissions.vue:419-428`：百分比全是 0 就當作
+  「沒權限」，改顯示 usergroups 的整組名單 → 3 人。實際的參與者 email 明明有傳下來，被丟掉了。
+
+**結果**：只有本組組員（和 teacher/observer）看得到真實的 1 人；組外的人看到 3 人。
+同一份報告，兩邊看到的參與者不一樣。
+
+**可能修法**：前端遮罩情況下仍用 participationProposal 的 email 清單畫頭像（只是不顯示百分比），
+不要退回整組名單。另外要決定：管理員看專案時要不要當作 teacher（目前不算）。
+
+**相關的設計疑問（未裁決）**：組員可以撤回後把其他人剔除、只列自己，然後自己一票通過，
+被剔除的組員不需要同意。這次的 ca2db235 就是這樣。要不要擋，是規則問題，待決。
+
+---
+
 ### #016 ｜ 讀 KV 設定一出錯，Turnstile 就安靜地關掉（2026-10-24）｜ 低
 
 **問題**：`getConfigValue`（`backend/src/utils/config.ts:213-216`）讀 KV 時只要拋例外，
