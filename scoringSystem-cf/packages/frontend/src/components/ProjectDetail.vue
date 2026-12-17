@@ -466,6 +466,22 @@
                     @update:model-value="handleStageViewModeChange(stage, $event)"
                     @refresh="refreshStageContent(stage)"
                   />
+                  <!-- 成果過濾器按鈕（老師／觀察者／管理員） -->
+                  <el-badge
+                    v-if="canFilterSubmissions"
+                    is-dot
+                    type="warning"
+                    :hidden="!isStageFilterActive(stage.id)"
+                  >
+                    <button
+                      class="btn btn-timeline btn-filter"
+                      :disabled="isInitialLoading"
+                      :title="stageFilterVisible.get(stage.id) ? '收起成果過濾器' : '過濾成果'"
+                      @click="toggleStageFilter(stage)"
+                    >
+                      <i class="fa fa-filter"></i>
+                    </button>
+                  </el-badge>
                   <!-- 階段時間軸切換按鈕 -->
                   <button
                     class="btn btn-timeline"
@@ -694,6 +710,15 @@
               </div>
             </transition>
 
+            <!-- 成果過濾器（可展開/收合；收合時不過濾） -->
+            <StageSubmissionFilter
+              v-if="canFilterSubmissions && stageFilterVisible.get(stage.id)"
+              :model-value="getStageFilterCriteria(stage.id)"
+              :participant-options="getStageParticipantOptions(stage)"
+              :submitted-count="getSubmittedCount(stage)"
+              :matched-count="getStageVisibleGroupIds(stage)?.size ?? getSubmittedCount(stage)"
+            />
+
             <!-- 警告提示 -->
             <el-alert
               v-if="shouldShowNotSubmittedWarning(stage)"
@@ -791,6 +816,7 @@
               :can-comment="canComment"
               :pinned-group-id="pinnedGroupId"
               :project-id="projectId"
+              :visible-group-ids="getStageVisibleGroupIds(stage)"
               @pin-group="handlePinGroup"
               @force-withdraw="handleForceWithdraw"
               @open-comment-modal="handleOpenCommentForGroup"
@@ -1002,6 +1028,14 @@ import type { ExtendedStage } from '@/composables/useStageContentManagement'
 import TopBarUserControls from './TopBarUserControls.vue'
 import StageTimeline from './StageTimeline.vue'
 import StageViewToggle from './StageViewToggle.vue'
+import StageSubmissionFilter from './StageSubmissionFilter.vue'
+import {
+  createEmptyCriteria,
+  countActiveCriteria,
+  filterSubmissionGroups,
+  getParticipantEmails,
+  type SubmissionFilterCriteria
+} from '@/utils/submission-filter'
 import MarkdownViewer from './MarkdownViewer.vue'
 import StageComments from './StageComments.vue'
 import StageGroupSubmissions from './StageGroupSubmissions.vue'
@@ -1207,6 +1241,11 @@ const projectDescriptionDrawer = useCoordinatedDrawer({
 // <i class="fas fa-check-circle text-success"></i> 使用 reactive() 包裹 Map，確保響應式更新
 // Vue 3 無法追蹤 ref(new Map()) 的內部變化，必須使用 reactive()
 const stageTimelinesVisible = reactive(new Map<string, boolean>())
+
+/** 成果過濾器：各階段是否展開 */
+const stageFilterVisible = reactive(new Map<string, boolean>())
+/** 成果過濾器：各階段的條件（收合後保留，重新展開時沿用） */
+const stageFilterCriteria = reactive(new Map<string, SubmissionFilterCriteria>())
 const stageMilestonesData = reactive(new Map<string, StageMilestone[]>())
 const loadingMilestones = reactive(new Map<string, boolean>())
 
@@ -2144,6 +2183,84 @@ async function toggleStageTimeline(stage: ExtendedStage) {
 
   // <i class="fas fa-check-circle text-success"></i> reactive Map 不需要 .value，直接 set() 會觸發響應式更新
   stageTimelinesVisible.set(stage.id, !isVisible)
+}
+
+/** 成果過濾器只給老師、觀察者、管理員（學生看別組時參與比例被遮，且這些條件偏向稽核） */
+const canFilterSubmissions = computed(() =>
+  ['admin', 'teacher', 'observer'].includes(permissions.permissionLevel?.value ?? 'none')
+)
+
+/**
+ * 展開/收合某階段的成果過濾器；在「查看評論」時按下會先切回「查看報告」
+ *
+ * @param stage - 階段
+ */
+async function toggleStageFilter(stage: ExtendedStage) {
+  const willOpen = !stageFilterVisible.get(stage.id)
+  if (willOpen && !stageFilterCriteria.has(stage.id)) {
+    stageFilterCriteria.set(stage.id, createEmptyCriteria())
+  }
+  stageFilterVisible.set(stage.id, willOpen)
+  if (willOpen && stage.viewMode) {
+    await handleStageViewModeChange(stage, '')
+  }
+}
+
+/**
+ * 取得某階段的過濾條件（展開時一定已建立）
+ *
+ * @param stageId - 階段 ID
+ * @returns 過濾條件
+ */
+function getStageFilterCriteria(stageId: string): SubmissionFilterCriteria {
+  return stageFilterCriteria.get(stageId) ?? createEmptyCriteria()
+}
+
+/**
+ * 某階段的過濾器是否展開且有條件（按鈕上的小點）
+ *
+ * @param stageId - 階段 ID
+ * @returns 是否正在過濾
+ */
+function isStageFilterActive(stageId: string): boolean {
+  const criteria = stageFilterCriteria.get(stageId)
+  return !!stageFilterVisible.get(stageId) && !!criteria && countActiveCriteria(criteria) > 0
+}
+
+/**
+ * 某階段符合過濾條件的 groupId；沒在過濾時回傳 null（成果列表就不過濾）
+ *
+ * @param stage - 階段
+ * @returns groupId 集合或 null
+ */
+function getStageVisibleGroupIds(stage: ExtendedStage): Set<string> | null {
+  if (!canFilterSubmissions.value || !isStageFilterActive(stage.id)) return null
+  const matched = filterSubmissionGroups(
+    stage.groups || [],
+    stageFilterCriteria.get(stage.id)!,
+    projectData.value?.userGroups || []
+  )
+  return new Set(matched.map((g) => g.groupId))
+}
+
+/**
+ * 參與者下拉選項：這個階段成果裡出現過的參與者，加上目前的組員
+ *
+ * @param stage - 階段
+ * @returns 選項（value = email，label = 顯示名稱 + email）
+ */
+function getStageParticipantOptions(stage: ExtendedStage): Array<{ value: string; label: string }> {
+  const emails = new Set<string>()
+  for (const g of stage.groups || []) {
+    if (g.submissionId) getParticipantEmails(g).forEach((e) => emails.add(e))
+  }
+  for (const ug of projectData.value?.userGroups || []) {
+    if (ug.isActive) emails.add(ug.userEmail)
+  }
+  const names = userEmailToDisplayName.value
+  return [...emails]
+    .map((email) => ({ value: email, label: names[email] ? `${names[email]}（${email}）` : email }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'))
 }
 
 /**

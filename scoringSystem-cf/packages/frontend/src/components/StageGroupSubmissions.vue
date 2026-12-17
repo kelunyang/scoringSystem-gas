@@ -9,8 +9,17 @@
       :enable-animation="false"
     />
 
+    <!-- 過濾後沒有符合的成果 -->
+    <EmptyState
+      v-else-if="!stage.loadingReports && displayedGroups.length === 0"
+      :icons="['fa-filter']"
+      title="沒有符合過濾條件的成果"
+      type="info"
+      :enable-animation="false"
+    />
+
     <!-- 小組列表 -->
-    <div v-for="group in stage.groups" :key="`${group.id}-${group.teacherRank}-${group.voteRank}-${group.rankingsLoading}`">
+    <div v-for="group in displayedGroups" :key="`${group.id}-${group.teacherRank}-${group.voteRank}-${group.rankingsLoading}`">
       <div
         class="group-item"
         :class="{
@@ -221,6 +230,7 @@
 
 <script setup lang="ts">
 // computed 未使用，已移除
+import { computed } from 'vue'
 import type { Group } from '@/types'
 import type { GroupVotingData, UserGroupRecord } from '@repo/shared'
 import type { ExtendedStage } from '@/composables/useStageContentManagement'
@@ -261,9 +271,18 @@ export interface Props {
   canComment?: boolean
   pinnedGroupId?: string | null
   projectId: string
+  /** 成果過濾器的結果（groupId 集合）；null / 未傳 = 不過濾 */
+  visibleGroupIds?: Set<string> | null
 }
 
 const props = defineProps<Props>()
+
+/** 實際要顯示的組：有過濾結果就只留符合的 */
+const displayedGroups = computed(() => {
+  const groups = props.stage.groups || []
+  const visible = props.visibleGroupIds
+  return visible ? groups.filter((g) => visible.has(g.groupId)) : groups
+})
 
 /**
  * Submission info for force withdraw
